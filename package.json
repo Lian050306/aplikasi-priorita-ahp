@@ -1,0 +1,14 @@
+{
+  "name": "priorita-ahp",
+  "version": "1.0.0",
+  "description": "Priorita AHP - aplikasi pembobotan kriteria dengan metode Analytical Hierarchy Process",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}
