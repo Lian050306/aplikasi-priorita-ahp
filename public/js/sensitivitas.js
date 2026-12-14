@@ -5,7 +5,7 @@ let current = null; // detail studi kasus aktif
 let requestSeq = 0; // hanya respons terbaru yang boleh ditampilkan
 
 function fillCriteriaSelect() {
-  const topIndex = current.ranking[0].index;
+  const topIndex = current.result.generated ? current.ranking[0].index : 0;
   const select = document.getElementById('target-crit');
   select.innerHTML = current.criteria.map((c, i) => {
     const pct = (current.result.weights[i] * 100).toFixed(1);
@@ -14,6 +14,12 @@ function fillCriteriaSelect() {
 }
 
 async function updateSensitivity() {
+  if (!current.result.generated) {
+    document.getElementById('stability-badge').className = 'px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm';
+    document.getElementById('stability-badge').textContent = 'Belum digenerate';
+    document.getElementById('sensitivity-bars').innerHTML = '<p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Generate bobot terlebih dahulu di menu Kuesioner untuk memakai analisis sensitivitas.</p>';
+    return;
+  }
   const idx = parseInt(document.getElementById('target-crit').value, 10);
   const delta = parseInt(document.getElementById('delta-slider').value, 10);
   document.getElementById('delta-readout').textContent = delta > 0 ? `+${delta}%` : `${delta}%`;
@@ -61,6 +67,7 @@ function resetSensitivity() {
 
 async function render(id) {
   current = await api(`/api/cases/${id}`);
+  App.renderNotice(current);
   fillCriteriaSelect();
   document.getElementById('delta-slider').value = 0;
   await updateSensitivity();

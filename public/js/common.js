@@ -32,11 +32,23 @@
     return data;
   }
 
-  // Pecahan skala Saaty: 0.5 -> "1/2", 3 -> "3"
-  function fmtSaaty(v) {
-    if (Math.abs(v - 1) < 1e-6) return '1';
-    if (v >= 1) return Number.isInteger(Math.round(v * 100) / 100) ? String(Math.round(v)) : v.toFixed(2);
-    return `1/${Math.round(1 / v)}`;
+  // Tampilan nilai perbandingan: 0 -> "0", 1 -> "1", 3 -> "3", 0.3333 -> "1/3", 2.5 -> "2.5"
+  function fmtVal(v) {
+    if (!v) return '0';
+    if (Math.abs(v - 1) < 1e-9) return '1';
+    if (v > 1) return String(Math.round(v * 100) / 100);
+    const k = 1 / v;
+    if (Math.abs(k - Math.round(k)) < 1e-6) return `1/${Math.round(k)}`;
+    return String(Math.round(v * 1000) / 1000);
+  }
+
+  // Baca isian pengguna: 3, 2,5, atau 1/3. Kosong -> 0, tidak valid -> NaN.
+  function parseVal(raw) {
+    const s = String(raw).trim().replace(',', '.');
+    if (s === '') return 0;
+    const m = s.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+    if (m) return Number(m[2]) === 0 ? NaN : Number(m[1]) / Number(m[2]);
+    return /^\d+(\.\d+)?$/.test(s) ? Number(s) : NaN;
   }
 
   // ---------- Toast ----------
@@ -79,6 +91,52 @@
     if (modal) modal.showModal();
   }
 
+  // ---------- Menu tambahan (Kuesioner & Riwayat): disisipkan otomatis ke sidebar & menu mobile ----------
+  const EXTRA_NAV = [
+    ['/kuesioner', 'quiz', 'Kuesioner', '/perbandingan'],
+    ['/riwayat', 'history', 'Riwayat', '/sensitivitas'],
+  ];
+
+  function injectNav() {
+    document.querySelectorAll('nav').forEach((nav) => {
+      EXTRA_NAV.forEach(([href, icon, label, after]) => {
+        if (nav.querySelector(`a[href="${href}"]`)) return;
+        const anchor = nav.querySelector(`a[href="${after}"]`);
+        const tpl = Array.from(nav.querySelectorAll('a')).find(
+          (a) => !a.hasAttribute('aria-current') && !/secondary-container/.test(a.className)
+        );
+        if (!anchor || !tpl) return;
+        const link = tpl.cloneNode(true);
+        link.setAttribute('href', href);
+        const ic = link.querySelector('.material-symbols-outlined');
+        if (ic) ic.textContent = icon;
+        const spans = link.querySelectorAll('span');
+        spans[spans.length - 1].textContent = label;
+        anchor.insertAdjacentElement('afterend', link);
+      });
+    });
+  }
+
+  // ---------- Banner status bobot (Dashboard, Hasil, Sensitivitas) ----------
+  function renderNotice(d) {
+    const main = document.querySelector('main');
+    if (!main) return;
+    let box = document.getElementById('gen-notice');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'gen-notice';
+      main.insertBefore(box, main.firstChild);
+    }
+    const r = d.result;
+    if (r.generated && !r.stale) { box.className = 'hidden'; box.innerHTML = ''; return; }
+    box.className = 'flex flex-wrap items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-md border border-warning/40 bg-warning-container text-on-warning-container';
+    box.innerHTML = `<span class="inline-flex items-center gap-gutter-sm font-body text-body-md"><span class="material-symbols-outlined text-[20px]">info</span>${
+      r.generated
+        ? 'Data berubah sejak bobot terakhir digenerate. Generate ulang agar bobot terbaru muncul.'
+        : 'Bobot belum digenerate. Isi perbandingan lalu klik Generate Bobot di menu Kuesioner.'
+    }</span><a href="/kuesioner" class="px-gutter-md py-gutter-xs rounded border border-warning/50 font-label text-label-md">Buka Kuesioner</a>`;
+  }
+
   // ---------- Studi kasus aktif ----------
   async function refreshCases() {
     const data = await api('/api/cases');
@@ -114,6 +172,7 @@
   async function init(render) {
     renderFn = render;
     syncThemeIcon();
+    injectNav();
     try {
       await refreshCases();
       await render(state.activeId);
@@ -122,7 +181,7 @@
     }
   }
 
-  window.App = { state, api, esc, fmtSaaty, showToast, refreshCases, activate, init };
+  window.App = { state, api, esc, fmtVal, fmtSaaty: fmtVal, parseVal, showToast, renderNotice, refreshCases, activate, init };
   window.showToast = showToast;
   window.toggleTheme = toggleTheme;
   window.openGuideModal = openGuideModal;

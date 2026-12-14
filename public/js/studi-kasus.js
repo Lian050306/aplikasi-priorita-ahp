@@ -12,7 +12,7 @@ function renderCases() {
           <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">${esc(c.name)}</h3>
         </header>
         <p data-design-text-token="body-md" class="font-body text-body-md text-pretty text-light-on-surface-variant dark:text-dark-on-surface-variant">${esc(c.desc)}</p>
-        <p class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">${c.count} Kriteria · CR ${c.cr.toFixed(4)}</p>
+        <p class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">${c.count} Kriteria · ${c.generated ? `CR ${c.cr.toFixed(4)}` : 'Belum digenerate'}</p>
       </div>
       <footer class="flex items-center justify-between gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
         <button type="button" onclick="setActive(${c.id})" class="px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high font-label text-label-md">

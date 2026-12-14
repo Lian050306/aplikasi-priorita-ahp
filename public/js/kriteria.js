@@ -2,11 +2,11 @@
 
 const { api, esc, showToast } = App;
 let current = null; // detail studi kasus aktif
+let editIdx = null; // indeks kriteria yang sedang diedit
 
 function renderCriteria() {
   const list = current.criteria;
-  const max = current.limits.max;
-  document.getElementById('criteria-counter').textContent = `${list.length} / ${max}`;
+  document.getElementById('criteria-counter').textContent = list.length;
   document.getElementById('criteria-tbody').innerHTML = list.map((c, idx) => `
     <tr class="hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
       <td class="px-gutter-lg py-gutter-sm">
@@ -18,7 +18,10 @@ function renderCriteria() {
       <td class="px-gutter-lg py-gutter-sm font-mono text-mono-md text-light-primary dark:text-dark-primary font-semibold">${c.code}</td>
       <td class="px-gutter-lg py-gutter-sm font-body text-body-md font-medium">${esc(c.name)}</td>
       <td class="px-gutter-lg py-gutter-sm font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">${esc(c.desc)}</td>
-      <td class="px-gutter-lg py-gutter-sm text-right">
+      <td class="px-gutter-lg py-gutter-sm text-right whitespace-nowrap">
+        <button type="button" onclick="openEdit(${idx})" aria-label="Edit kriteria" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+          <span class="material-symbols-outlined text-[18px]">edit</span>
+        </button>
         <button type="button" onclick="removeCrit(${idx})" aria-label="Hapus kriteria" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-error dark:text-dark-error hover:bg-light-error-container/50">
           <span class="material-symbols-outlined text-[18px]">delete</span>
         </button>
@@ -62,7 +65,28 @@ async function addCriterion(e) {
     document.getElementById('criteria-modal').close();
     form.reset();
     renderCriteria();
-    showToast(`Kriteria "${name}" berhasil ditambahkan. Isi perbandingannya di halaman Perbandingan.`);
+    showToast(`Kriteria "${name}" ditambahkan. Nilai perbandingannya masih 0, isi di menu Perbandingan atau Kuesioner.`);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+function openEdit(idx) {
+  editIdx = idx;
+  document.getElementById('edit-name').value = current.criteria[idx].name;
+  document.getElementById('edit-desc').value = current.criteria[idx].desc;
+  document.getElementById('edit-modal').showModal();
+}
+
+async function saveEdit(e) {
+  e.preventDefault();
+  const name = document.getElementById('edit-name').value.trim();
+  const desc = document.getElementById('edit-desc').value.trim();
+  try {
+    current = await api(`/api/cases/${current.id}/criteria/${editIdx}`, { method: 'PUT', body: { name, desc } });
+    document.getElementById('edit-modal').close();
+    renderCriteria();
+    showToast('Kriteria berhasil diperbarui.');
   } catch (err) {
     showToast(err.message, true);
   }

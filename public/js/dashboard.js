@@ -7,8 +7,8 @@ function renderRadar(ranking) {
   const cx = 140, cy = 124, R = 96;
   const items = ranking.slice().sort((a, b) => a.index - b.index); // urut K1..Kn mengelilingi sumbu
   const n = items.length;
-  const maxW = Math.max(...items.map((c) => c.weight));
-  const topIndex = ranking[0].index;
+  const maxW = Math.max(...items.map((c) => c.weight)) || 1; // 0 bila belum digenerate
+  const topIndex = ranking[0].weight > 0 ? ranking[0].index : -1;
   const angle = (i) => -Math.PI / 2 + (2 * Math.PI * i) / n;
   const pt = (i, r) => [cx + r * Math.cos(angle(i)), cy + r * Math.sin(angle(i))];
   const fmt = (p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
@@ -42,28 +42,33 @@ function renderRadar(ranking) {
 
 async function render(id) {
   const d = await api(`/api/cases/${id}`);
+  const gen = d.result.generated;
   const top = d.ranking[0];
+  App.renderNotice(d);
 
   document.getElementById('active-case-title').textContent = d.name;
   document.getElementById('active-case-desc').textContent = d.desc;
   document.getElementById('kpi-criteria-count').textContent = d.criteria.length;
-  document.getElementById('kpi-cr-value').textContent = d.result.cr.toFixed(4);
-  document.getElementById('kpi-top-name').textContent = `${top.code} · ${top.name}`;
-  document.getElementById('kpi-top-weight').textContent = `Bobot ${top.pct.toFixed(1)}% (${top.weight.toFixed(4)})`;
-  document.getElementById('kpi-lambda-ci').textContent =
-    `λ max = ${d.result.lambdaMax.toFixed(4)} · CI = ${d.result.ci.toFixed(4)}`;
+  document.getElementById('kpi-cr-value').textContent = gen ? d.result.cr.toFixed(4) : '—';
+  document.getElementById('kpi-top-name').textContent = gen ? `${top.code} · ${top.name}` : 'Belum digenerate';
+  document.getElementById('kpi-top-weight').textContent = gen
+    ? `Bobot ${top.pct.toFixed(1)}% (${top.weight.toFixed(4)})` : 'Generate bobot di menu Kuesioner';
+  document.getElementById('kpi-lambda-ci').textContent = gen
+    ? `λ max = ${d.result.lambdaMax.toFixed(4)} · CI = ${d.result.ci.toFixed(4)}` : 'λ max = — · CI = —';
 
   // Status konsistensi
-  const ok = d.result.consistent;
+  const ok = gen && d.result.consistent;
   const chip = document.getElementById('kpi-cr-chip');
   chip.className = `inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full ${
-    ok ? 'bg-success-container text-on-success-container' : 'bg-light-error-container text-light-on-error-container'}`;
-  chip.innerHTML = `<span class="material-symbols-outlined text-[14px]">${ok ? 'check_circle' : 'error'}</span>
-    <span class="font-label text-label-sm">${ok ? 'Konsisten' : 'Tidak Konsisten'}</span>`;
+    !gen ? 'bg-warning-container text-on-warning-container'
+      : ok ? 'bg-success-container text-on-success-container' : 'bg-light-error-container text-light-on-error-container'}`;
+  chip.innerHTML = `<span class="material-symbols-outlined text-[14px]">${!gen ? 'pending' : ok ? 'check_circle' : 'error'}</span>
+    <span class="font-label text-label-sm">${!gen ? 'Belum digenerate' : ok ? 'Konsisten' : 'Tidak Konsisten'}</span>`;
   document.getElementById('kpi-cr-card').classList.toggle('border-success/40', ok);
-  document.getElementById('kpi-cr-card').classList.toggle('border-light-error/40', !ok);
+  document.getElementById('kpi-cr-card').classList.toggle('border-light-error/40', gen && !ok);
   document.getElementById('kpi-cr-value').className = `font-display text-display-lg tabular-nums ${
-    ok ? 'text-success dark:text-dark-primary' : 'text-light-error dark:text-dark-error'}`;
+    !gen ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+      : ok ? 'text-success dark:text-dark-primary' : 'text-light-error dark:text-dark-error'}`;
 
   // Grafik batang
   document.getElementById('bar-chart-container').innerHTML = d.ranking.map((c, idx) => `
@@ -75,7 +80,7 @@ async function render(id) {
         <span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums font-semibold">${c.pct.toFixed(1)}%</span>
       </div>
       <div class="w-full h-3 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
-        <div class="h-full rounded-full ${idx === 0 ? 'bg-light-primary dark:bg-dark-primary' : 'bg-light-primary-container dark:bg-dark-secondary'} transition-all duration-surface-enter" style="width: ${Math.min(c.pct * 2, 100)}%"></div>
+        <div class="h-full rounded-full ${idx === 0 && gen ? 'bg-light-primary dark:bg-dark-primary' : 'bg-light-primary-container dark:bg-dark-secondary'} transition-all duration-surface-enter" style="width: ${Math.min(c.pct * 2, 100)}%"></div>
       </div>
     </div>`).join('');
 
@@ -83,7 +88,7 @@ async function render(id) {
 
   // Tabel ringkasan
   document.getElementById('summary-table-body').innerHTML = d.ranking.map((c, idx) => `
-    <tr class="${idx === 0 ? 'bg-success-container/30 dark:bg-dark-primary-container/20' : 'hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high'} transition-colors duration-state-change">
+    <tr class="${idx === 0 && gen ? 'bg-success-container/30 dark:bg-dark-primary-container/20' : 'hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high'} transition-colors duration-state-change">
       <td class="px-gutter-lg py-gutter-sm font-mono text-mono-md tabular-nums">#${c.rank}</td>
       <td class="px-gutter-lg py-gutter-sm font-mono text-mono-md text-light-primary dark:text-dark-primary font-semibold">${c.code}</td>
       <td class="px-gutter-lg py-gutter-sm font-body text-body-md">${esc(c.name)}</td>

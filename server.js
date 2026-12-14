@@ -9,7 +9,7 @@ const ahp = require('./lib/ahp');
 const store = require('./lib/store');
 
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = process.env.HOST || '0.0.0.0';
+const HOST = process.env.HOST || '127.0.0.1';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 // Rute halaman -> berkas HTML
@@ -19,6 +19,8 @@ const PAGES = {
   '/studi-kasus': 'studi-kasus.html',
   '/kriteria': 'kriteria.html',
   '/perbandingan': 'perbandingan.html',
+  '/kuesioner': 'kuesioner.html',
+  '/riwayat': 'riwayat.html',
   '/hasil': 'hasil.html',
   '/sensitivitas': 'sensitivitas.html',
 };
@@ -120,6 +122,7 @@ function csvCell(v) {
   return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 function buildCsv(d) {
+  const g = d.generation;
   const rows = [];
   rows.push(['Studi Kasus', d.name]);
   rows.push(['Lambda max', csvNum(d.result.lambdaMax)]);
@@ -133,10 +136,10 @@ function buildCsv(d) {
     rows.push([r.rank, r.code, r.name, csvNum(r.weight), csvNum(r.pct, 1)])
   );
   rows.push([]);
-  rows.push(['Matriks Perbandingan Berpasangan']);
-  rows.push(['', ...d.criteria.map((c) => c.code)]);
-  d.matrix.forEach((row, i) =>
-    rows.push([d.criteria[i].code, ...row.map((v) => csvNum(v))])
+  rows.push(['Matriks Perbandingan Berpasangan (saat Generate)']);
+  rows.push(['', ...g.criteria.map((c) => c.code)]);
+  g.matrix.forEach((row, i) =>
+    rows.push([g.criteria[i].code, ...row.map((v) => csvNum(v))])
   );
   return '\uFEFF' + rows.map((r) => r.map(csvCell).join(';')).join('\r\n') + '\r\n';
 }
@@ -170,6 +173,16 @@ async function handleApi(req, res, url) {
     });
   }
 
+  // GET /api/history  |  DELETE /api/history/:id   (riwayat hasil generate, tersimpan permanen)
+  if (parts[0] === 'history') {
+    if (parts.length === 1 && method === 'GET') return sendJson(res, 200, { items: store.listHistory() });
+    if (parts.length === 2 && method === 'DELETE') {
+      if (!store.deleteHistory(parts[1])) throw new HttpError(404, 'Riwayat tidak ditemukan.');
+      return sendJson(res, 200, { items: store.listHistory() });
+    }
+    throw new HttpError(405, 'Metode tidak didukung.');
+  }
+
   if (parts[0] === 'cases' && parts.length >= 2) {
     const c = requireCase(parts[1]);
     const sub = parts[2];
@@ -183,16 +196,23 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, store.listCases());
     }
 
-    // POST /api/cases/:id/criteria
+    // POST /api/cases/:id/criteria  (tidak ada batas maksimal)
     if (sub === 'criteria' && parts.length === 3 && method === 'POST') {
-      if (c.criteria.length >= ahp.MAX_CRITERIA) {
-        throw new HttpError(400, `Maksimal ${ahp.MAX_CRITERIA} kriteria tercapai.`);
-      }
       const body = await readJson(req);
       const name = cleanText(body.name, 'Nama kriteria', { max: 80, required: true });
-      const desc = cleanText(body.desc, 'Deskripsi', { max: 300, required: true });
+      const desc = cleanText(body.desc, 'Deskripsi', { max: 300, required: false });
       store.addCriterion(c, { name, desc });
       return sendJson(res, 201, store.detail(c));
+    }
+
+    // PUT /api/cases/:id/criteria/:idx  { name, desc }  -> edit kriteria
+    if (sub === 'criteria' && parts.length === 4 && method === 'PUT') {
+      const idx = parseIndex(parts[3], c.criteria.length);
+      const body = await readJson(req);
+      const name = cleanText(body.name, 'Nama kriteria', { max: 80, required: true });
+      const desc = cleanText(body.desc, 'Deskripsi', { max: 300, required: false });
+      store.editCriterion(c, idx, { name, desc });
+      return sendJson(res, 200, store.detail(c));
     }
 
     // DELETE /api/cases/:id/criteria/:idx
@@ -219,25 +239,66 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, store.detail(c));
     }
 
-    // PUT /api/cases/:id/matrix/cell  { i, j, value }
+    // PUT /api/cases/:id/matrix/cell  { i, j, value }  (angka, desimal, atau pecahan; kosong/0 = hapus nilai)
     if (sub === 'matrix' && parts[3] === 'cell' && method === 'PUT') {
       const body = await readJson(req);
       const n = c.criteria.length;
       const i = parseIndex(body.i, n, 'Baris');
       const j = parseIndex(body.j, n, 'Kolom');
       if (i >= j) throw new HttpError(400, 'Hanya sel di atas diagonal yang dapat diubah.');
-      const value = Number(body.value);
-      if (!ahp.isValidSaaty(value)) {
-        throw new HttpError(400, 'Nilai harus berada pada skala Saaty 1/9 sampai 9.');
+      const value = ahp.parseValue(body.value);
+      if (Number.isNaN(value) || value < 0) {
+        throw new HttpError(400, 'Nilai tidak valid. Gunakan angka (3), desimal (2,5), atau pecahan (1/3).');
+      }
+      if (value !== 0 && !ahp.isValidSaaty(value)) {
+        throw new HttpError(400, 'Nilai harus berada pada skala 1/9 sampai 9.');
       }
       store.setCell(c, i, j, value);
       return sendJson(res, 200, store.detail(c));
     }
 
-    // POST /api/cases/:id/calculate  -> simpan ke riwayat
-    if (sub === 'calculate' && method === 'POST') {
-      const entry = store.snapshot(c);
-      return sendJson(res, 200, { entry, detail: store.detail(c) });
+    // POST /api/cases/:id/matrix/reset  -> kosongkan semua nilai perbandingan
+    if (sub === 'matrix' && parts[3] === 'reset' && method === 'POST') {
+      store.resetMatrix(c);
+      return sendJson(res, 200, store.detail(c));
+    }
+
+    // GET /api/cases/:id/survey  -> pertanyaan kuesioner + pasangan kriteria
+    if (sub === 'survey' && method === 'GET') return sendJson(res, 200, store.surveyForm(c));
+
+    // GET /api/cases/:id/recap  -> rekap jawaban semua responden
+    if (sub === 'recap' && method === 'GET') return sendJson(res, 200, store.recap(c));
+
+    // POST /api/cases/:id/responses  -> simpan jawaban satu responden
+    if (sub === 'responses' && parts.length === 3 && method === 'POST') {
+      const parsed = store.validateResponse(c, await readJson(req));
+      if (parsed.error) throw new HttpError(400, parsed.error);
+      const resp = store.addResponse(c, parsed);
+      return sendJson(res, 201, { id: resp.id, respondents: c.responses.length });
+    }
+
+    // DELETE /api/cases/:id/responses  |  /api/cases/:id/responses/:rid
+    if (sub === 'responses' && method === 'DELETE') {
+      if (parts.length === 3) store.clearResponses(c);
+      else if (!store.removeResponse(c, parts[3])) throw new HttpError(404, 'Responden tidak ditemukan.');
+      return sendJson(res, 200, store.recap(c));
+    }
+
+    // POST /api/cases/:id/generate-from-responses  -> isi matriks dari suara responden + generate
+    if (sub === 'generate-from-responses' && method === 'POST') {
+      const out = store.generateFromResponses(c);
+      if (out.empty) throw new HttpError(400, 'Belum ada responden. Isi kuesioner dulu.');
+      if (out.missing) throw new HttpError(400, `Masih ada ${out.missing} pasangan kriteria yang belum dijawab responden (mungkin kriteria baru). Isi kuesioner lagi atau isi nilainya di menu Perbandingan.`);
+      return sendJson(res, 200, { entry: out.entry, detail: store.detail(c) });
+    }
+
+    // POST /api/cases/:id/generate  (alias: /calculate) -> hitung & simpan bobot dari matriks
+    if ((sub === 'generate' || sub === 'calculate') && method === 'POST') {
+      const out = store.generate(c, 'manual');
+      if (out.missing) {
+        throw new HttpError(400, `Masih ada ${out.missing} perbandingan yang belum diisi (nilai 0). Lengkapi dulu sebelum generate.`);
+      }
+      return sendJson(res, 200, { entry: out.entry, detail: store.detail(c) });
     }
 
     // GET /api/cases/:id/sensitivity?criterion=2&delta=10
@@ -247,12 +308,14 @@ async function handleApi(req, res, url) {
       if (!Number.isFinite(delta) || delta < -20 || delta > 20) {
         throw new HttpError(400, 'Perubahan bobot harus antara -20 dan 20 persen.');
       }
-      const weights = ahp.compute(c.matrix).weights;
+      if (!c.generated) throw new HttpError(400, 'Bobot belum digenerate. Generate dulu di menu Kuesioner.');
+      const weights = store.weightsOf(c);
       return sendJson(res, 200, ahp.sensitivity(c.criteria, weights, idx, delta));
     }
 
     // GET /api/cases/:id/export.csv
     if (sub === 'export.csv' && method === 'GET') {
+      if (!c.generated) throw new HttpError(400, 'Bobot belum digenerate. Generate dulu di menu Kuesioner.');
       const csv = buildCsv(store.detail(c));
       res.writeHead(200, {
         'Content-Type': 'text/csv; charset=utf-8',
