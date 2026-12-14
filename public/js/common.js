@@ -4,6 +4,20 @@
   const state = { activeId: null, cases: [] };
   let renderFn = null;
 
+  // ---------- Tata letak: sidebar menempel di layar (tidak ikut tergulir) ----------
+  // Sidebar dibuat setinggi layar dan "sticky", sehingga tombol Panduan Singkat selalu terlihat
+  // dan sidebar tidak ikut bergeser saat isi halaman di sebelah kanan digulir.
+  function fixLayout() {
+    const css = document.createElement('style');
+    css.textContent = `
+      body aside { position: sticky !important; top: 0 !important; align-self: flex-start !important;
+        height: 100vh !important; min-height: 0 !important; }
+      body aside nav { overflow-y: auto; min-height: 0; }
+      body dialog#mobile-drawer { min-height: 0 !important; height: 100% !important; max-height: 100% !important; }`;
+    document.head.appendChild(css);
+  }
+  fixLayout();
+
   // ---------- Util ----------
   function esc(value) {
     return String(value)
