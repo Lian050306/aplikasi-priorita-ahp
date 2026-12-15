@@ -1,6 +1,6 @@
 'use strict';
 
-// Kerangka halaman (sidebar, header, menu mobile) untuk halaman Kuesioner & Riwayat.
+// Kerangka halaman (sidebar, header, menu mobile) untuk halaman Kuesioner, Responden & Riwayat.
 // Tampilannya sama dengan halaman lain; isi halaman dirender ke <main id="page-main">.
 (function () {
   const host = document.getElementById('layout');
@@ -14,6 +14,7 @@
     ['/kriteria', 'checklist', 'Kriteria', 'kriteria'],
     ['/perbandingan', 'grid_on', 'Perbandingan', 'perbandingan'],
     ['/kuesioner', 'quiz', 'Kuesioner', 'kuesioner'],
+    ['/responden', 'groups', 'Responden', 'responden'],
     ['/hasil', 'bar_chart', 'Hasil AHP', 'hasil'],
     ['/sensitivitas', 'tune', 'Sensitivitas', 'sensitivitas'],
     ['/riwayat', 'history', 'Riwayat', 'riwayat'],

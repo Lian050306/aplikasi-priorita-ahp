@@ -9,11 +9,7 @@ let tab = 'isi';
 const $ = (id) => document.getElementById(id);
 const RADIO = 'accent-[#0F766E] w-4 h-4';
 const CARD = 'bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-md';
-const BTN = 'inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded font-label text-label-lg whitespace-nowrap';
-const BTN_PRIMARY = `${BTN} bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:bg-light-primary-container`;
-const BTN_OUTLINE = `${BTN} border border-light-outline-variant dark:border-dark-outline-variant`;
 
-// 1. PERUBAHAN: TAMBAH PAIR_CHOICES
 // Lima pilihan jawaban Bagian G (nilai untuk Pilihan A terhadap Pilihan B)
 const PAIR_CHOICES = [
   ['5', '5', 'Pilihan A lebih penting'],
@@ -22,6 +18,9 @@ const PAIR_CHOICES = [
   [String(1 / 3), '1/3', 'Pilihan B sedikit lebih penting'],
   [String(1 / 5), '1/5', 'Pilihan B lebih penting'],
 ];
+const BTN = 'inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded font-label text-label-lg whitespace-nowrap';
+const BTN_PRIMARY = `${BTN} bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:bg-light-primary-container`;
+const BTN_OUTLINE = `${BTN} border border-light-outline-variant dark:border-dark-outline-variant`;
 
 function shell() {
   $('page-main').innerHTML = `
@@ -56,7 +55,6 @@ async function switchTab(t) {
   if (t === 'rekap') await loadRecap();
 }
 
-// 2. PERUBAHAN: GANTI FUNGSI questionHtml
 function questionHtml(q, section, prev) {
   const sub = q.sub && (!prev || prev.sub !== q.sub)
     ? `<p class="font-label text-label-lg text-light-primary dark:text-dark-primary pt-gutter-sm">${esc(q.sub)}</p>` : '';
@@ -76,7 +74,6 @@ function questionHtml(q, section, prev) {
   </div>`;
 }
 
-// 3. PERUBAHAN: GANTI FUNGSI renderForm
 function renderForm() {
   const sections = form.sections.map((s) => `
     <section class="${CARD} p-gutter-lg">
@@ -108,8 +105,8 @@ function renderForm() {
   $('tab-isi').innerHTML = `
     <form id="resp-form" onchange="updateProgress()" onsubmit="submitResponse(event)" class="flex flex-col gap-gutter-lg">
       <section class="${CARD} p-gutter-lg flex flex-col gap-gutter-xs">
-        <label for="resp-name" class="font-label text-label-md">Nama responden (opsional)</label>
-        <input id="resp-name" type="text" maxlength="60" autocomplete="off" placeholder="Contoh: Responden 1" class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-gutter-md py-gutter-sm font-body text-body-md md:max-w-sm">
+        <label for="resp-name" class="font-label text-label-md">Nama responden <span class="text-light-error dark:text-dark-error">*</span></label>
+        <input id="resp-name" type="text" required maxlength="60" autocomplete="off" placeholder="Tulis nama lengkap responden" class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-gutter-md py-gutter-sm font-body text-body-md md:max-w-sm">
       </section>
       ${sections}${pairs}
       <section class="${CARD} p-gutter-md flex flex-wrap items-center justify-between gap-gutter-sm sticky bottom-gutter-md">
@@ -187,7 +184,6 @@ function renderRecap() {
           <td class="px-gutter-md py-gutter-sm font-mono text-mono-md text-right font-semibold">${c.pct.toFixed(1)}%</td></tr>`).join('')}</tbody></table></div>
     </section>` : '';
 
-  // 4. PERUBAHAN: PAIR ROWS UNTUK TABEL REKAP
   const pairRows = recap.pairs.map((p) => `
     <tr><td class="px-gutter-md py-gutter-sm font-body text-body-sm"><strong>${p.aCode}</strong> ${esc(p.aName)} <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">vs</span> <strong>${p.bCode}</strong> ${esc(p.bName)}</td>
     <td class="px-gutter-md py-gutter-sm font-mono text-mono-md text-center">${p.count}</td>

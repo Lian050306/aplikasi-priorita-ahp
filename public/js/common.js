@@ -105,9 +105,10 @@
     if (modal) modal.showModal();
   }
 
-  // ---------- Menu tambahan (Kuesioner & Riwayat): disisipkan otomatis ke sidebar & menu mobile ----------
+  // ---------- Menu tambahan (Kuesioner, Responden, Riwayat): disisipkan otomatis ke sidebar & menu mobile ----------
   const EXTRA_NAV = [
     ['/kuesioner', 'quiz', 'Kuesioner', '/perbandingan'],
+    ['/responden', 'groups', 'Responden', '/kuesioner'],
     ['/riwayat', 'history', 'Riwayat', '/sensitivitas'],
   ];
 

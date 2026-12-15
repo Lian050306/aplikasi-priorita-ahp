@@ -9,8 +9,7 @@ const ahp = require('./lib/ahp');
 const store = require('./lib/store');
 
 const PORT = Number(process.env.PORT) || 3000;
-// PERUBAHAN PENTING: Gunakan '0.0.0.0' agar bisa diakses publik di Railway
-const HOST = process.env.HOST || '0.0.0.0';
+const HOST = process.env.HOST || '127.0.0.1';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 // Rute halaman -> berkas HTML
@@ -21,6 +20,7 @@ const PAGES = {
   '/kriteria': 'kriteria.html',
   '/perbandingan': 'perbandingan.html',
   '/kuesioner': 'kuesioner.html',
+  '/responden': 'responden.html',
   '/riwayat': 'riwayat.html',
   '/hasil': 'hasil.html',
   '/sensitivitas': 'sensitivitas.html',
@@ -270,9 +270,17 @@ async function handleApi(req, res, url) {
     // GET /api/cases/:id/recap  -> rekap jawaban semua responden
     if (sub === 'recap' && method === 'GET') return sendJson(res, 200, store.recap(c));
 
-    // POST /api/cases/:id/responses  -> simpan jawaban satu responden
+    // GET /api/cases/:id/responses  -> daftar lengkap siapa saja yang sudah mengisi kuesioner
+    if (sub === 'responses' && parts.length === 3 && method === 'GET') {
+      const items = c.responses.map((r, i) => ({ id: r.id, no: i + 1, at: r.at, name: r.name || '', answers: r.answers, pairs: r.pairs }));
+      return sendJson(res, 200, { items });
+    }
+
+    // POST /api/cases/:id/responses  -> simpan jawaban satu responden (nama wajib diisi)
     if (sub === 'responses' && parts.length === 3 && method === 'POST') {
-      const parsed = store.validateResponse(c, await readJson(req));
+      const body = await readJson(req);
+      if (!String(body.name || '').trim()) throw new HttpError(400, 'Nama responden wajib diisi.');
+      const parsed = store.validateResponse(c, body);
       if (parsed.error) throw new HttpError(400, parsed.error);
       const resp = store.addResponse(c, parsed);
       return sendJson(res, 201, { id: resp.id, respondents: c.responses.length });
@@ -285,7 +293,7 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, store.recap(c));
     }
 
-    // POST /api/cases/:id/generate-from-responses  -> isi matriks dari suara responden + generate
+    // POST /api/cases/:id/generate-from-responses  -> isi matriks dari jawaban responden + generate
     if (sub === 'generate-from-responses' && method === 'POST') {
       const out = store.generateFromResponses(c);
       if (out.empty) throw new HttpError(400, 'Belum ada responden. Isi kuesioner dulu.');
